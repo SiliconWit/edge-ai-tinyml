@@ -44,7 +44,7 @@ An ESP32 runs the autoencoder from [Anomaly Detection for Predictive Maintenance
 | Escalation trigger | MSE in ambiguous zone between `low_threshold` and `high_threshold` |
 | OTA transport | HTTP GET for `.tflite` file |
 | Telemetry | MQTT (topics under `edge-ai/device/{id}/`) |
-| Dashboard | Grafana or SiliconWit.io (covered in [IoT Systems course](/education/iot-systems/)) |
+| Dashboard | Grafana or SiliconWit.io, our monitoring service (covered in [IoT Systems course](/education/iot-systems/)) |
 
 ### Bill of Materials
 
@@ -1437,7 +1437,7 @@ No one of the three designs is best everywhere. The table sets them side by side
 **Pure cloud** fits when the model is too large for any microcontroller, the network is reliable, rules require all data on a server, or the task changes so often that updating devices is impractical.
 
 :::tip[Instrument it]
-This is the architecture question every real monitor faces: what does the device decide on its own, and what does it send up? Detect at the edge and you ship an event ("bearing anomaly at 14:02") instead of a continuous vibration stream, which saves bandwidth, battery, and cloud cost while still letting a [dashboard and alerts](https://siliconwit.io) act on it. Keep raw data local for the rare deep look, and push the conclusions and the exceptions. That split is what makes monitoring scale past a handful of devices.
+This is the architecture question every real monitor faces: what does the device decide on its own, and what does it send up? Detect at the edge and you ship an event ("bearing anomaly at 14:02") instead of a continuous vibration stream, which saves bandwidth, battery, and cloud cost while still letting a dashboard and alerts act on it, on a broker you run or on [siliconwit.io](https://siliconwit.io); either works with any MQTT client. Keep raw data local for the rare deep look, and push the conclusions and the exceptions. That split is what makes monitoring scale past a handful of devices.
 :::
 
 ## Exercises
