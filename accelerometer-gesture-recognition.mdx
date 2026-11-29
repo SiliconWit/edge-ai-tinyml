@@ -1107,7 +1107,7 @@ static void led_chase_pattern(uint32_t duration_ms)
 
 With a Pico W, or an ESP32 as a Wi-Fi bridge, the device can publish each detected gesture to an MQTT broker, where other programs can read it.
 
-Two cautions. `broker.hivemq.com` is a public test broker where anyone can read what you publish, so use it for a first test only. And published does not mean received: this `publish` call asks for no confirmation, so a message sent while the Wi-Fi is down is lost.
+Test it with Mosquitto on your own computer, on the same Wi-Fi (the Wi-Fi lesson of the Pico course sets one up), and watch with `mosquitto_sub -h 192.168.1.10 -t 'device/#' -v`. One caution: published does not mean received. This `publish` call asks for no confirmation, so a message sent while the Wi-Fi is down is lost.
 
 ```python
 # MicroPython MQTT publish (for Pico W with Wi-Fi)
@@ -1115,7 +1115,7 @@ from umqtt.simple import MQTTClient
 import json
 import time
 
-MQTT_BROKER = "broker.hivemq.com"
+MQTT_BROKER = "192.168.1.10"   # your computer running Mosquitto
 MQTT_TOPIC = "device/gesture/detected"
 CLIENT_ID = "pico-gesture"
 
@@ -1133,7 +1133,7 @@ def publish_gesture(gesture_name, confidence):
     print(f"Published: {payload}")
 ```
 
-For the C firmware (ESP32 or Pico W with lwIP), the MQTT publish follows the same pattern shown in the [IoT Systems course](/education/iot-systems/). Only a small JSON message leaves the device (the gesture name and its score), not the 600 raw readings of each window.
+For the C firmware (ESP32 or Pico W with lwIP), the MQTT publish follows the same pattern shown in the [IoT Systems course](/education/iot-systems/). To count gestures over days and be told when something unusual happens, send a summary to [SiliconWit.io](https://siliconwit.io), our monitoring service, for example the number of each gesture per minute as one reading on `d/<device id>/t`, over TLS with the device's token. It keeps one reading per data interval, so send counts, not every single event. Only a small JSON message leaves the device (the gesture name and its score), not the 600 raw readings of each window.
 
 ## Comparison: Pico vs STM32 Inference Performance
 
