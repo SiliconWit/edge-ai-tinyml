@@ -1173,7 +1173,7 @@ A test accuracy from 20 windows says little about the device in your hand. Three
 3. **The same scale as training.** Print the 12 numbers of `NORM_MEANS` and `NORM_STDS` from the firmware once at start and compare them with the training output. One wrong value moves every window of that axis, and the model answers with confidence on readings it never saw.
 
 :::tip[Instrument it]
-Gesture and motion models depend on where the accelerometer sits. Mount it rigidly to the thing that actually moves, aligned so the axis you care about sees the motion cleanly, and keep that orientation identical between training and deployment, since a model trained with the chip one way fails when it is rotated. The same discipline turns this from a gesture demo into machine-motion monitoring: an IMU on a pump or a door learning what normal looks like, and flagging what is not.
+Gesture and motion models depend on where the accelerometer sits. Fix the MPU6050 or LSM6DSO rigidly to the part that actually moves, with the axis you care about along the motion, and keep that orientation identical between training and use, because a model trained with the chip one way fails when it is turned. The same care turns this gesture demo into machine monitoring: an IMU bolted to a pump housing or a sliding door learns what normal motion looks like and flags what is not. The [anomaly node](/build/anomaly-node/) build does exactly that on a motor, pump or fan.
 :::
 
 ## Exercises

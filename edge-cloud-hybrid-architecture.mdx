@@ -1437,7 +1437,7 @@ No one of the three designs is best everywhere. The table sets them side by side
 **Pure cloud** fits when the model is too large for any microcontroller, the network is reliable, rules require all data on a server, or the task changes so often that updating devices is impractical.
 
 :::tip[Instrument it]
-This is the architecture question every real monitor faces: what does the device decide on its own, and what does it send up? Detect at the edge and you ship an event ("bearing anomaly at 14:02") instead of a continuous vibration stream, which saves bandwidth, battery, and cloud cost while still letting a dashboard and alerts act on it, on a broker you run or on [siliconwit.io](https://siliconwit.io); either works with any MQTT client. Keep raw data local for the rare deep look, and push the conclusions and the exceptions. That split is what makes monitoring scale past a handful of devices.
+Every real monitor faces this question: what does the device decide on its own, and what does it send up? Detect at the edge and you send an event ("bearing anomaly at 14:02") with a few summary numbers instead of a continuous vibration stream, which saves bandwidth, battery and cloud cost while still feeding a record and alerts. Keep the raw data on the device's SD card for the rare deep look, and push the conclusions and the exceptions. Any broker you run works for this split; [siliconwit.io](https://siliconwit.io), our monitoring service, is built on it, and the [anomaly node](/build/anomaly-node/) build is a worked example.
 :::
 
 ## Exercises

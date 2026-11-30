@@ -57,7 +57,7 @@ An ESP32 with an MPU6050 accelerometer fixed to a small DC motor (or fan). First
 </Card>
 
 :::tip[Instrument it]
-This is predictive maintenance in miniature, and it works only because the sensor is in the right place. Mount the accelerometer rigidly on the bearing housing, in the load zone, aligned with the axis the fault shakes (the [industrial deployment notes](#practical-considerations-for-industrial-deployment) below cover studs and epoxy). The [ESP32 reading the MPU6050](/education/sensor-actuator-interfacing-stm32/) runs the model on-device and raises an alert only when the pattern changes, so a motor warns you before a bearing seizes. The alert can go over MQTT to a broker you run, or to [siliconwit.io](https://siliconwit.io), our monitoring service, which keeps the record; it works with any MQTT client.
+This is predictive maintenance in miniature, and it works only because the sensor is in the right place. Stud-mount or epoxy the MPU6050 (or an ADXL345) on the bearing housing, in the load zone, with an axis along the direction the fault shakes; the [industrial deployment notes](#practical-considerations-for-industrial-deployment) below cover studs and epoxy. The ESP32 runs the model on the device and raises an alert only when the pattern changes, so the motor warns you weeks before a bearing seizes. The alert can go to any MQTT broker you run; the [anomaly node](/build/anomaly-node/) build turns this lesson into a node you can leave on a real machine.
 :::
 
 **Project specifications:**

@@ -1142,7 +1142,7 @@ A detector is judged by two numbers: how many spoken words it catches, and how m
 3. **False alarms.** Leave the device for one hour of normal sound in that room (talk, radio, machines) and count detections. Report it as false alarms per hour; then move `DETECTION_THRESHOLD` and repeat both counts. Raising the threshold lowers both numbers, and only these counts tell you where to stop.
 
 :::tip[Instrument it]
-The same chain can listen to a machine. A worn bearing, a pump that cavitates, a leaking valve and an arcing contact each make a typical sound, and a small model can learn it as it learns a word. Mount the [microphone](/education/sensor-actuator-interfacing-stm32/) close to the source and shield it from wind and from knocks. Classify on the device, so that only the detection leaves it, and report the fault for a person to check.
+The same chain can listen to a machine. A worn bearing, a pump that cavitates, a leaking air valve and an arcing contact each make a typical sound, and a small model can learn it as it learns a word. Mount an INMP441 I2S microphone a few centimetres from the source, in a small housing with a foam cover against wind and knocks, and record normal running before you record faults. Classify on the device so only the detection leaves it, for a person to check; [siliconwit.io](https://siliconwit.io), our monitoring service, keeps those detections as a record, or any MQTT broker you run can take them.
 :::
 
 ## Exercises

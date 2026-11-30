@@ -1123,7 +1123,7 @@ You have now run models on four kinds of signal in this course: a number series,
 **Try different hardware.** The ESP32-S3 has vector instructions that speed up int8 multiply-accumulate operations, which may shorten CNN inference considerably. The Nordic nRF5340 has a dual-core Cortex-M33 with DSP extensions. Each board trades power, speed and connectivity differently.
 
 :::tip[Instrument it]
-A camera is a sensor too, and on a machine it reads what no other sensor can: an analog gauge needle, a fill level, a warning lamp, whether the right part is in the fixture. Mount it with steady, consistent lighting and a fixed view (changing light is the usual reason these models drift), classify on the device so only the result leaves and not a video stream, and you have visual monitoring that can report a state or raise a flag.
+A camera is a sensor too, and on a machine it reads what no other sensor can: an analog gauge needle, a fill level, a warning lamp, or whether the right part sits in the fixture. Mount an ESP32-CAM (OV2640) on a rigid bracket with a fixed view and its own steady light, such as a small LED ring, because changing light is the usual reason these models drift. Classify on the device so that only the result leaves it, not a video stream, and keep a few snapshots of each class for checking. Any MQTT broker can take the result; [siliconwit.io](https://siliconwit.io), our monitoring service, keeps each state change as a record and alerts a person when the gauge or lamp shows a fault.
 :::
 
 ## Exercises
