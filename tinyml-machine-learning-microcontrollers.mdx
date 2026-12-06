@@ -530,6 +530,103 @@ The model was trained with float32 numbers, and the converter stored every weigh
 
 The int8 model is faster on a chip with fast integer routines, and its error is a little higher. Its file is not smaller: the 321 numbers shrink from 1,284 bytes to 420 (biases stay 32-bit), but every tensor gains a scale and a zero point. The gain grows with the model: in a second test, 4,353 parameters gave an int8 file 2.4 times smaller, and 66,561 parameters 3.6 times. Here the loss of accuracy does not matter. For larger models it needs care, as the lesson on [model quantization](/education/edge-ai-tinyml/model-quantization-optimization-mcu/) shows.
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the flash and RAM that a model takes, the gain of deciding on the device, and the scale and zero point of an int8 input.
+
+### Problem 1: Does the model fit beside the firmware?
+
+An STM32F4 board watches the compressor of a cold room. Each window holds 20 readings of 3 sensors (suction pressure, discharge temperature and motor current), so the model has 60 inputs, two hidden layers of 64 and 32 units, and 4 outputs (normal, low gas, blocked condenser, worn valve).
+
+**Given:**
+- Layers: 60, 64, 32, 4 units, all fully connected
+- Int8 model: 1 byte per weight, 4 bytes per bias; float32 model: 4 bytes for every parameter
+- Assume the model file adds 2,000 bytes for its description, scales and zero points
+- Board: 1 MB (1,048,576 bytes) of flash and 192 KB of SRAM
+- Firmware without the model: 210 KB of flash and 48 KB of RAM; tensor arena 4 KB
+
+**Find:** the number of parameters, the size of the weights as int8 and as float32, the flash left after the int8 model, and the RAM left.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Parameters.** Weights: $60 \times 64 + 64 \times 32 + 32 \times 4 = 3840 + 2048 + 128 = 6016$. Biases: $64 + 32 + 4 = 100$. Total: 6,116. ✅
+
+2. **Bytes.** Int8: $6016 \times 1 + 100 \times 4 = 6416$ bytes. Float32: $6116 \times 4 = 24\,464$ bytes, 3.81 times more. The ratio is a little under 4 because the biases stay 32-bit. ✅
+
+3. **Flash left.** Model file: $6416 + 2000 = 8416$ bytes. Flash left: $1\,048\,576 - 210 \times 1024 - 8416 = 825\,120$ bytes, which is 805.8 KB. ✅
+
+4. **RAM left.** The model stays in flash and is read in place, so only the arena takes RAM: $192 - 48 - 4 = 140$ KB. The four int8 tensors hold only $60 + 64 + 32 + 4 = 160$ bytes; most of the 4 KB arena is the interpreter's own record and temporary space. ✅
+
+5. **Answer and check.** <span data-check="6116" data-unit="" data-label="Parameters" /> <span data-check="6416" data-unit="bytes" data-label="Int8 weights and biases" /> <span data-check="24464" data-unit="bytes" data-label="Float32 parameters" /> <span data-check="805.8" data-unit="KB" data-label="Flash left" /> <span data-check="140" data-unit="KB" data-label="RAM left" /> The model takes about 8 KB of flash, and 805.8 KB of flash and 140 KB of RAM stay free. Check: the int8 file is 0.8% of the flash, so memory is not the limit here. The limit will be the time and current per inference, and the quality of the recorded data. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Battery life of a node at a solar site
+
+A battery node at a remote solar site checks an inverter's fan every 10 seconds. Design A reads the sensor and runs the model on its ESP32, then returns to deep sleep. Design B wakes the Wi-Fi radio and sends each reading to a server, which runs the model.
+
+**Given:**
+- Battery: 2,600 mAh
+- Design A: active 20 ms at 45 mA per check
+- Design B: active 0.8 s at 120 mA per check (connect and send)
+- Deep sleep in both: 0.015 mA
+- Ignore the self-discharge of the battery and the alarm messages, which are rare
+
+**Find:** the average current and the battery life of each design, and the ratio of the two currents.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Design A.** $\bar I = \dfrac{0.020 \times 45 + 9.98 \times 0.015}{10} = 0.105$ mA. Life: $2600 / 0.105 = 24\,769$ hours, about 1,032 days. ✅
+
+2. **Design B.** $\bar I = \dfrac{0.8 \times 120 + 9.2 \times 0.015}{10} = 9.614$ mA. Life: $2600 / 9.614 = 270.4$ hours, about 11.3 days. ✅
+
+3. **Ratio.** $9.614 / 0.105 = 91.6$. Design B draws about 92 times more current. ✅
+
+4. **Answer and check.** <span data-check="0.105" data-unit="mA" data-label="Average current, design A" /> <span data-check="1032" data-unit="days" data-label="Battery life, design A" /> <span data-check="9.614" data-unit="mA" data-label="Average current, design B" /> <span data-check="11.3" data-unit="days" data-label="Battery life, design B" /> Design A lasts about 1,032 days on paper and design B about 11 days. Check: in practice self-discharge and the sensor's own current will shorten design A to well under three years, but the ratio of about 92 stays. The radio, not the model, uses the energy, so the device decides and sends only the result. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: The int8 input of the sine model
+
+The sine model of this lesson takes an int8 input. The converter maps the training range of x, from 0 to $2\pi$, onto the 256 values from -128 to 127.
+
+**Given:**
+- Input range: 0 to $2\pi$ = 6.2832
+- int8 range: -128 to 127, so 255 steps
+- `int8_value = round(x / scale) + zero_point` and `x = (int8_value - zero_point) * scale`
+- Test inputs: x = 1.0 and x = 7.0
+
+**Find:** the scale and zero point, the int8 value of x = 1.0, the value the model really sees, the rounding error and its effect on sin(x), and what happens to x = 7.0.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Scale and zero point.** $\text{scale} = 6.2832 / 255 = 0.02464$. The zero point is the int8 value for x = 0: $-128 - 0/0.02464 = -128$. ✅
+
+2. **Quantize x = 1.0.** $1.0 / 0.02464 = 40.58$, which rounds to 41, and $41 - 128 = -87$. ✅
+
+3. **Dequantize.** $(-87 + 128) \times 0.02464 = 1.0102$. The error is 0.0102, under half a step (0.0123), as it must be. On the answer it moves $\sin(x)$ by 0.0055. ✅
+
+4. **Out of range.** $7.0 / 0.02464 = 284$, and $284 - 128 = 156$, which is above 127. The value is clipped to 127, and the model sees $(127 + 128) \times 0.02464 = 6.2832$, not 7.0. ✅
+
+5. **Answer and check.** <span data-check="0.02464" data-unit="" data-label="Scale" /> <span data-check="-128" data-unit="" data-label="Zero point" /> <span data-check="-87" data-unit="" data-label="int8 value of x = 1.0" /> <span data-check="0.0102" data-unit="" data-label="Rounding error" /> The input 1.0 becomes -87 and returns as 1.0102. The error of 0.0055 on sin(x) is small beside the model's own mean error of about 0.03. Check: x = 7.0 lies outside the training range and is clipped to $2\pi$, so the model answers as if x were $2\pi$. The firmware must keep inputs inside the range used in training. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
