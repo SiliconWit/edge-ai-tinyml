@@ -824,6 +824,105 @@ The TFLM code is the same on every chip. It needs no operating system, no dynami
 After deployment the model runs on the microcontroller wired to the sensor. Match the input scaling and the sample rate to training exactly, and log the model's score for the first days on site so you can see whether real data looks like the training data. Treat the result as advice for a person or a slower decision; a fast safety limit stays a plain rule in the firmware. The result can go over MQTT to a broker you run; [siliconwit.io](https://siliconwit.io), our monitoring service, keeps the scores as a record and alerts when they change.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the parts of the runtime in flash and in RAM, the scale and zero point that the int8 input and output carry, and timing an inference on two chips.
+
+### Problem 1: Sizing the arena for a sliding gate
+
+An STM32F411 board on a sliding gate motor reads an MPU6050 at 50 Hz. A window of 40 samples on 6 axes goes to a dense model with hidden layers of 48 and 24 units and 4 classes: opening, closing, blocked and slipping belt. You started with a 32 KB arena, and `interpreter.arena_used_bytes()` printed 2,904.
+
+**Given:**
+- Layers: 240, 48, 24, 4 units, fully connected
+- Int8 model: 1 byte per weight, 4 bytes per bias
+- Margin on the arena: 15%, then round up to whole KB
+- SRAM 128 KB; main stack 4 KB; the rest of the application 20 KB
+
+**Find:** the parameters, the bytes of int8 weights and biases, the bytes of the four tensors, the arena size to set, and the RAM left.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Parameters.** Weights: $240 \times 48 + 48 \times 24 + 24 \times 4 = 12\,768$. Biases: $48 + 24 + 4 = 76$. Total: 12,844. ✅
+
+2. **Bytes in flash.** $12\,768 + 76 \times 4 = 13\,072$ bytes, against $12\,844 \times 4 = 51\,376$ bytes as float32. ✅
+
+3. **Tensors.** $240 + 48 + 24 + 4 = 316$ bytes. The rest of the 2,904 bytes is the interpreter's record of each tensor and op. ✅
+
+4. **Arena.** $2904 \times 1.15 = 3340$ bytes, which rounds up to 4 KB. ✅
+
+5. **RAM left.** $128 - 4 - 4 - 20 = 100$ KB. ✅
+
+6. **Answer and check.** <span data-check="12844" data-unit="" data-label="Parameters" /> <span data-check="13072" data-unit="bytes" data-label="Int8 weights and biases" /> <span data-check="316" data-unit="bytes" data-label="Tensor bytes" /> <span data-check="4" data-unit="KB" data-label="Arena to set" /> <span data-check="100" data-unit="KB" data-label="RAM left" /> Set the arena to 4 KB, not 32 KB; 100 KB of RAM stays free. Check: the model is read in place from flash, so its 13 KB never appears in the RAM sum. The stop of the gate on an obstacle stays a plain rule on the motor current; the model only adds a reason for the log. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: The input and output scales of the gate model
+
+The firmware scales each reading with the training mean and standard deviation, then converts it to int8 with the scale and zero point that the model carries. The output is a softmax in int8.
+
+**Given:**
+- Gyro axis: training mean 2.1 °/s, standard deviation 61.0 °/s; a reading of 180 °/s
+- Input tensor: scale 0.0412, zero point 3
+- Output tensor: scale 1/256, zero point -128
+- Output of one window: -125, 110, -119, -122 (opening, closing, blocked, slipping belt)
+- The firmware acts only when the best score is above 0.6
+
+**Find:** the int8 input for the reading, the int8 input if the firmware forgot the scaling, and the four scores.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Scaled reading.** $(180 - 2.1) / 61.0 = 2.916$. ✅
+
+2. **Int8 input.** $2.916 / 0.0412 = 70.8$, which rounds to 71, and $71 + 3 = 74$. The model sees $(74 - 3) \times 0.0412 = 2.925$. ✅
+
+3. **Without the scaling.** $180 / 0.0412 = 4369$, and $4369 + 3 = 4372$, far above 127. The value is clipped to 127, which the model reads as 5.109: the edge of the input range on every window with any rotation. ✅
+
+4. **Scores.** $(q + 128)/256$: $3/256 = 0.0117$, $238/256 = 0.9297$, $9/256 = 0.0352$, $6/256 = 0.0234$. They add up to 1.0. ✅
+
+5. **Answer and check.** <span data-check="74" data-unit="" data-label="Int8 input" /> <span data-check="127" data-unit="" data-label="Int8 input without scaling" /> <span data-check="0.9297" data-unit="" data-label="Score for closing" /> The window is "closing" with a score of 0.93, above 0.6, so the firmware acts. Check: the input tensor can hold only real values from -5.40 to 5.11, which is the range of scaled readings. Raw readings in °/s saturate it at once, which gives the "output values are all the same" fault of this lesson. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Timing the same model on two boards
+
+The same int8 gate model runs on the STM32F411 and on an ESP32. On the STM32, `HAL_GetTick()` counts whole milliseconds, so you time 1,000 inferences in a loop. On the ESP32, `esp_timer_get_time()` counts microseconds.
+
+**Given:**
+- Multiply-and-add operations per inference: one per weight, 12,768
+- STM32F411 at 100 MHz: 1,000 inferences took 412 ticks
+- ESP32 at 240 MHz: 1,000 inferences took 251,000 µs
+
+**Find:** the time per inference and its uncertainty on the STM32, the clock cycles per multiply-and-add on each chip, and the speed ratio compared with the clock ratio.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **STM32 time.** $412 / 1000 = 0.412$ ms. The tick count can be wrong by 1 ms, so the mean is wrong by at most $1/1000 = 0.001$ ms. One inference timed alone would print 0 or 1 ms. ✅
+
+2. **STM32 cycles.** $0.412 \times 10^{-3} \times 100 \times 10^6 = 41\,200$ cycles, and $41\,200 / 12\,768 = 3.23$ cycles per multiply-and-add. ✅
+
+3. **ESP32.** $251\,000 / 1000 = 251$ µs = 0.251 ms. Cycles: $0.251 \times 10^{-3} \times 240 \times 10^6 = 60\,240$, which is 4.72 per multiply-and-add. ✅
+
+4. **Ratio.** The ESP32 is $0.412 / 0.251 = 1.64$ times faster, while its clock is $240 / 100 = 2.4$ times faster. ✅
+
+5. **Answer and check.** <span data-check="0.412" data-unit="ms" data-label="STM32 time per inference" /> <span data-check="3.23" data-unit="" data-label="STM32 cycles per multiply-and-add" /> <span data-check="4.72" data-unit="" data-label="ESP32 cycles per multiply-and-add" /> <span data-check="1.64" data-unit="" data-label="Speed ratio" /> The STM32 takes 0.412 ms and the ESP32 0.251 ms. Check: the speed ratio is smaller than the clock ratio, because flash access and the optimized routines differ between the chips, as this lesson explains. Both times are tiny beside the 0.8 s it takes to record one window at 50 Hz. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
