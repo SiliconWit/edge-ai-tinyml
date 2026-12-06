@@ -1176,6 +1176,105 @@ A test accuracy from 20 windows says little about the device in your hand. Three
 Gesture and motion models depend on where the accelerometer sits. Fix the MPU6050 or LSM6DSO rigidly to the part that actually moves, with the axis you care about along the motion, and keep that orientation identical between training and use, because a model trained with the chip one way fails when it is turned. The same care turns this gesture demo into machine monitoring: an IMU bolted to a pump housing or a sliding door learns what normal motion looks like and flags what is not. The [anomaly node](/build/anomaly-node/) build does exactly that on a motor, pump or fan.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the size of a window and the first layer that reads it, how much a small test set can tell you, and windows that cut a gesture in two.
+
+### Problem 1: A faster sample rate for an inspection tool
+
+A technician carries a handheld inspection tool with an STM32F446RE and an MPU6050 on rounds of a pump house, and marks each reading with a gesture: shake, tilt, tap, circle or "mark". Short taps were missed at 100 Hz, so you raise the rate to 200 Hz and shorten the window to 0.75 s.
+
+**Given:**
+- 6 axes; window 0.75 s at 200 Hz
+- Dense model: hidden layers of 64 and 32 units, 5 outputs
+- Int8 model: 1 byte per weight, 4 bytes per bias; assume 3,000 bytes more for the file description
+- Flash 512 KB; firmware without the model 140 KB
+
+**Find:** the inputs per window, the weights and the int8 model size, the share of weights in the first layer, and the flash left.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Inputs.** $200 \times 0.75 \times 6 = 900$ values, against 600 in the model of this lesson. ✅
+
+2. **Weights.** $900 \times 64 + 64 \times 32 + 32 \times 5 = 57\,600 + 2048 + 160 = 59\,808$. Biases: $64 + 32 + 5 = 101$. ✅
+
+3. **Int8 size.** $59\,808 + 101 \times 4 = 60\,212$ bytes, plus 3,000 bytes: 63,212 bytes. ✅
+
+4. **First layer.** $57\,600 / 59\,808 = 96.3\%$ of the weights. ✅
+
+5. **Flash left.** $512 - 140 - 63\,212 / 1024 = 310.3$ KB. ✅
+
+6. **Answer and check.** <span data-check="900" data-unit="" data-label="Inputs per window" /> <span data-check="59808" data-unit="" data-label="Weights" /> <span data-check="96.3" data-unit="%" data-label="Weights in the first layer" /> <span data-check="310.3" data-unit="KB" data-label="Flash left" /> The model grows to about 62 KB and 310 KB of flash stay free. Check: almost all the weights sit in the first layer, which grows with the window. A higher rate costs flash in direct proportion; features such as the RMS and peak of each axis would cut the inputs far more. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: How sure is a test accuracy of 95%?
+
+Your test set holds 20 windows, and the model is right on 19. A colleague with 200 test windows reports 190 right. The Wilson interval gives the range in which the true accuracy lies with 95% confidence.
+
+**Given:**
+- Test A: 19 right of 20
+- Test B: 190 right of 200
+- Use `scipy.stats.binomtest(k, n).proportion_ci(method='wilson')`
+
+**Find:** the accuracy of each test, how much one error moves it, and the 95% interval of each.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Accuracy.** $19/20 = 0.95$ and $190/200 = 0.95$. The same number. ✅
+
+2. **One error.** Test A: $100/20 = 5$ points. Test B: $100/200 = 0.5$ points. ✅
+
+3. **Interval A.** From 0.764 to 0.991. ✅
+
+4. **Interval B.** From 0.910 to 0.973. ✅
+
+5. **Answer and check.** <span data-check="76.4" data-unit="%" data-label="Lower limit, 20 windows" /> <span data-check="91.0" data-unit="%" data-label="Lower limit, 200 windows" /> Both tests say 95%, but 20 windows only show that the true accuracy is above about 76%. 200 windows show it is above about 91%. Check: the interval of test A is more than three times wider. Do each gesture 20 times on the board, as this lesson asks, before you trust the number. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Windows that cut a gesture in two
+
+The firmware of this lesson classifies one window of 1 s, then the next, with no overlap. A tap with its follow-through lasts about 0.6 s. A ring buffer can classify a 1 s window every 0.25 s instead.
+
+**Given:**
+- Window 1.0 s; gesture 0.6 s, starting at a random moment
+- Design A: a new window every 1.0 s (no overlap)
+- Design B: a new window every 0.25 s
+- Inference 3.2 ms on the Pico
+- A simulation of 200,000 random gestures (seed 7) agrees with the values below
+
+**Find:** for each design, the share of gestures that lie wholly inside one window, and the longest wait from the end of the gesture to the end of a window that holds it; for design B, the share of time the Pico spends on inference.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Design A.** A gesture fits only if it starts in the first $1.0 - 0.6 = 0.4$ s of a window: $0.4 / 1.0 = 40\%$. The simulation gives 39.96%. ✅
+
+2. **Design B.** A 0.6 s gesture plus a 0.25 s step is 0.85 s, less than 1.0 s, so some window always holds it: 100%. ✅
+
+3. **Wait.** Design A: up to 0.4 s, for the 40% that fit. Design B: up to 0.25 s, 0.125 s on average. ✅
+
+4. **Load.** $3.2 / 250 = 1.28\%$ of the time, at 4 inferences a second. ✅
+
+5. **Answer and check.** <span data-check="40" data-unit="%" data-label="Gestures held whole, design A" /> <span data-check="100" data-unit="%" data-label="Gestures held whole, design B" /> <span data-check="0.25" data-unit="s" data-label="Longest wait, design B" /> <span data-check="1.28" data-unit="%" data-label="Inference load, design B" /> Without overlap, 60% of taps are cut in two and are likely missed. With a new window every 0.25 s, every tap is whole in some window, and the Pico is busy for only 1.28% of the time. Check: with overlap, one tap now appears in several windows, so the firmware must act once and then wait about 1 s before it acts again. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
