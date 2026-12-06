@@ -1019,6 +1019,102 @@ static void check_and_publish_anomaly(float mse, float ema, bool is_anomaly)
     - esp-tflite-micro/
 </FileTree>
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: a threshold from a quiet baseline, the smoothing of the error with an EMA, and the data that stays on the device when it decides.
+
+### Problem 1: A threshold for a cooling tower fan
+
+An ESP32 with an MPU6050 on the bearing housing of a cooling tower fan runs the autoencoder of this lesson. You record a quiet baseline of 30 minutes (3,600 windows) on a day when a technician confirms the fan is healthy, and you compute the reconstruction error of each window.
+
+**Given:**
+- Baseline errors: mean 0.0407, standard deviation 0.0134
+- Of the 3,600 baseline windows, 24 lie above mean + 3 standard deviations
+- 99.9th percentile of the baseline errors: 0.0927
+- The device checks 7,200 windows an hour
+- For a normal distribution, the share above mean + 3 standard deviations is 0.135%
+
+**Find:** the threshold, the share of healthy windows above it and the flagged windows per hour, compared with a normal distribution.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Threshold.** $0.0407 + 3 \times 0.0134 = 0.0809$. ✅
+
+2. **Share above.** $24 / 3600 = 0.667\%$, about five times the 0.135% of a normal distribution. The errors have a long tail to the right. ✅
+
+3. **Flagged per hour.** $0.00667 \times 7200 = 48$ windows, against $0.00135 \times 7200 = 9.7$ if the errors were normal. ✅
+
+4. **Percentile.** A threshold at the 99.9th percentile, 0.0927, flags 0.1% of healthy windows by its definition: $0.001 \times 7200 = 7.2$ windows an hour. ✅
+
+5. **Answer and check.** <span data-check="0.0809" data-unit="" data-label="Threshold, mean + 3 sigma" /> <span data-check="0.667" data-unit="%" data-label="Healthy windows above it" /> <span data-check="48" data-unit="per hour" data-label="Flagged windows per hour" /> The 3-sigma threshold flags about 48 healthy windows an hour, five times more than the normal distribution predicts. Check: these are single windows, not alerts. The EMA and the rule of three windows in a row turn them into few or no alerts; count the alerts over one healthy hour before you trust the threshold. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: How the EMA treats a spike and a fault
+
+The firmware smooths the error with an EMA (alpha = 0.3) and raises an alert when the EMA is above the threshold for 3 windows in a row. A window is checked every 0.5 s.
+
+**Given:**
+- EMA before the event: 0.040; threshold 0.067
+- $\text{EMA}_{\text{new}} = 0.3 \times \text{error} + 0.7 \times \text{EMA}_{\text{old}}$
+- Event A: one window with error 0.20 (a door slams), then 0.04 again
+- Event B: a loose fan blade, error 0.10 in every window from now on
+
+**Find:** the EMA after each of the first windows for both events, whether event A raises an alert, and for event B the window and the time of the alert.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Event A.** $0.3 \times 0.20 + 0.7 \times 0.040 = 0.088$, above 0.067. Then $0.3 \times 0.04 + 0.7 \times 0.088 = 0.0736$, still above. Then 0.0635, below. ✅
+
+2. **Event A result.** Only 2 windows in a row are above the threshold, so no alert is raised. ✅
+
+3. **Event B.** The EMA goes 0.0580, 0.0706, 0.0794, 0.0856, and stays above from the second window on. ✅
+
+4. **Event B result.** Windows 2, 3 and 4 are above, so the alert comes at window 4: $4 \times 0.5 = 2.0$ s after the blade came loose. ✅
+
+5. **Answer and check.** <span data-check="0.088" data-unit="" data-label="EMA after the spike" /> <span data-check="0" data-unit="" data-label="Alerts from the spike" /> <span data-check="2.0" data-unit="s" data-label="Time to the alert for the loose blade" /> The slam raises no alert and the loose blade raises one in 2.0 s. Check: 2 seconds is fine for a maintenance alert. A vibration trip that must stop the fan at once stays a plain limit on the raw RMS in the firmware, not behind a smoothed model score. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: What 20 motors send over a cellular link
+
+A water utility has 20 motors at remote pump stations, each with a cellular modem. Design A streams the raw vibration to a server, which runs the model. Design B runs the model on the ESP32 and sends one status message a minute, plus rare alerts.
+
+**Given:**
+- Raw data: 200 Hz, 3 axes, 2 bytes per value
+- Design B: 80 bytes a minute; ignore the alerts
+- Assume a data price of USD 2.00 per GB
+- 30 days a month; 1 GB = $10^9$ bytes
+
+**Find:** the bytes per day and per month for one motor in each design, and the monthly cost for the 20 motors.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Design A rate.** $200 \times 3 \times 2 = 1200$ bytes a second. Per day: $1200 \times 86\,400 = 103.68$ MB. Per month: $30 \times 103.68 = 3.110$ GB. ✅
+
+2. **Design B.** $80 \times 1440 = 115.2$ KB a day, 3.456 MB a month: 900 times less. ✅
+
+3. **Cost.** Design A: $20 \times 3.110 \times 2.00 = 124.42$, so USD 124.42 a month. Design B: $20 \times 0.003456 \times 2.00 = 0.14$, so USD 0.14 a month. ✅
+
+4. **Answer and check.** <span data-check="103.68" data-unit="MB" data-label="Raw data per motor per day" /> <span data-check="3.456" data-unit="MB" data-label="Status data per motor per month" /> <span data-check="124.42" data-unit="USD" data-label="Monthly cost, raw streaming" /> <span data-check="0.14" data-unit="USD" data-label="Monthly cost, decision on the device" /> Streaming costs about USD 124.42 a month for the fleet; deciding on the device costs about USD 0.14. Check: design B also keeps working when the link fails. The server still earns its place for what one ESP32 cannot do: compare the 20 motors, keep the history, and train the model again when the normal changes. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
