@@ -1145,6 +1145,107 @@ A detector is judged by two numbers: how many spoken words it catches, and how m
 The same chain can listen to a machine. A worn bearing, a pump that cavitates, a leaking air valve and an arcing contact each make a typical sound, and a small model can learn it as it learns a word. Mount an INMP441 I2S microphone a few centimetres from the source, in a small housing with a foam cover against wind and knocks, and record normal running before you record faults. Classify on the device so only the detection leaves it, for a person to check; [siliconwit.io](https://siliconwit.io), our monitoring service, keeps those detections as a record, or any MQTT broker you run can take them.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: frames and MFCC features, duty-cycled listening on a battery, and the false detections that a threshold and two windows in a row allow.
+
+### Problem 1: Features for a cold room voice panel
+
+A voice panel at the door of a cold room lets a worker with gloves on log "yes" or "no" for each check. To save computing time you try longer frames and fewer coefficients than this lesson uses.
+
+**Given:**
+- Audio: 16 kHz, 16-bit, 1 s window (16,000 samples)
+- This lesson: frames of 512 samples, hop of 256, 13 MFCCs
+- New design: frames of 640 samples (40 ms), hop of 320 (20 ms), 10 MFCCs, FFT of 1,024 points
+- Frames = $1 + \lfloor (16000 - \text{frame}) / \text{hop} \rfloor$
+
+**Find:** the frames and features of each design, the FFT bins and their width in the new design, and the bytes of the audio buffer and the new feature table (float32 and int8).
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **This lesson.** $1 + \lfloor 15\,488 / 256 \rfloor = 1 + 60 = 61$ frames, $61 \times 13 = 793$ features. ✅
+
+2. **New design.** $1 + \lfloor 15\,360 / 320 \rfloor = 1 + 48 = 49$ frames, $49 \times 10 = 490$ features. ✅
+
+3. **FFT.** A 640-sample frame is padded to 1,024 points, which gives $1024/2 + 1 = 513$ bins, each $16\,000 / 1024 = 15.625$ Hz wide. ✅
+
+4. **Buffers.** Audio: $16\,000 \times 2 = 32\,000$ bytes. Features: $490 \times 4 = 1960$ bytes as float32, 490 bytes as int8. ✅
+
+5. **Answer and check.** <span data-check="49" data-unit="" data-label="Frames, new design" /> <span data-check="490" data-unit="" data-label="Features, new design" /> <span data-check="15.625" data-unit="Hz" data-label="FFT bin width" /> <span data-check="32000" data-unit="bytes" data-label="Audio buffer" /> The new design gives 490 features in place of 793, 38% fewer. Check: the audio buffer, not the features, takes most of the RAM. The model must be trained again on the new features, because a model trained on 61 by 13 cannot read 49 by 10. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Listening on a battery at a remote pump
+
+A pump panel at a borehole has no mains supply at night. The voice detector runs from a battery and listens with the duty cycle of this lesson.
+
+**Given:**
+- Battery: 3,000 mAh
+- Listening and inference: 80 mA; light sleep: 2 mA
+- Design A: listen all the time
+- Design B: listen 1 s, sleep 2 s, repeat
+
+**Find:** the battery life of design A, the average current and battery life of design B, and the share of time design B listens.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Design A.** $3000 / 80 = 37.5$ hours. ✅
+
+2. **Design B current.** $\bar I = \dfrac{80 \times 1 + 2 \times 2}{3} = 28.0$ mA. ✅
+
+3. **Design B life.** $3000 / 28.0 = 107.1$ hours, about 4.5 days. ✅
+
+4. **Listening share.** $1/3 = 33.3\%$. ✅
+
+5. **Answer and check.** <span data-check="37.5" data-unit="h" data-label="Battery life, always listening" /> <span data-check="28.0" data-unit="mA" data-label="Average current, duty cycle" /> <span data-check="107.1" data-unit="h" data-label="Battery life, duty cycle" /> <span data-check="33.3" data-unit="%" data-label="Share of time listening" /> The duty cycle almost triples the life, from 37.5 to 107.1 hours, but the panel hears only one third of the time. Check: a worker must repeat the word until the LED answers. That is acceptable for a log entry. It is never acceptable for a stop command, which stays a wired button. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: False detections per day in a pump house
+
+A pump house is noisy all day. On recordings of that noise, with nobody speaking, one window in 500 gives "yes" a score above the threshold. The firmware now uses a ring buffer that classifies a new 1 s window every 0.5 s, so one spoken word appears in two windows.
+
+**Given:**
+- New window every 0.5 s, 24 hours a day
+- False positive per window in noise: 0.002
+- Detection rule: one window above the threshold, or two windows in a row
+- Assume the windows are independent
+- A spoken "yes" passes the threshold in 92% of the windows that hold it
+- Computing per window: MFCC 25 ms, inference 60 ms
+
+**Find:** the windows per day, the false detections per day under each rule, the share of spoken words the two-window rule catches, and the share of time the ESP32 spends computing.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Windows.** $86\,400 / 0.5 = 172\,800$ per day. ✅
+
+2. **One window.** $172\,800 \times 0.002 = 345.6$ false detections per day. ✅
+
+3. **Two in a row.** $(172\,800 - 1) \times 0.002^2 = 0.69$ per day. ✅
+
+4. **Spoken words.** Both windows must pass: $0.92 \times 0.92 = 0.846$. ✅
+
+5. **Computing.** $(25 + 60) / 500 = 17\%$ of the time. ✅
+
+6. **Answer and check.** <span data-check="345.6" data-unit="per day" data-label="False detections, one window" /> <span data-check="0.69" data-unit="per day" data-label="False detections, two in a row" /> <span data-check="84.6" data-unit="%" data-label="Spoken words caught" /> One window gives about 346 false detections a day; two in a row give less than one a day, and catch 84.6% of spoken words. Check: overlapping windows share half their audio, so they are not independent, and the real rate will be higher than 0.69. Count the detections over one day on site, as this lesson asks. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
