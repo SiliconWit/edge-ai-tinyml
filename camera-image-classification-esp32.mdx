@@ -1105,6 +1105,102 @@ A person detector that is right 89 times in 100 is wrong 11 times in 100. Use it
     - mobilenet_model.h
 </FileTree>
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the bytes of a frame and of the model input, the feature maps that set the size of the tensor arena, and the frame rate that decides how often a camera sees a moving person.
+
+### Problem 1: From camera frame to model input at a yard gate
+
+An ESP32-CAM watches the gate of a truck yard and counts people who walk in. The OV2640 delivers QVGA frames (320 by 240) in RGB565, 2 bytes per pixel. The firmware reduces each frame to the 96 by 96 grayscale input of the person model.
+
+**Given:**
+- Frame: 320 x 240 pixels, 2 bytes per pixel
+- Model input: 96 x 96 x 1, int8, with scale 1/255 and zero point -128, so int8 = pixel - 128
+- Internal SRAM free for buffers: about 200 KB
+- Two pixels after the reduction: 37 (dark coat) and 200 (sky)
+
+**Find:** the bytes of a frame, its share of the free internal SRAM, the bytes of the model input and the share of pixels kept, and the int8 values of the two pixels.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Frame.** $320 \times 240 \times 2 = 153\,600$ bytes, which is 150 KB, 75% of the free internal SRAM. It goes to PSRAM. ✅
+
+2. **Model input.** $96 \times 96 = 9216$ bytes, against $96 \times 96 \times 3 = 27\,648$ bytes in colour. ✅
+
+3. **Pixels kept.** $9216 / (320 \times 240) = 0.12$, so 12% of the pixels. ✅
+
+4. **Int8 values.** $37 - 128 = -91$ and $200 - 128 = 72$. ✅
+
+5. **Answer and check.** <span data-check="153600" data-unit="bytes" data-label="QVGA frame" /> <span data-check="9216" data-unit="bytes" data-label="Model input" /> <span data-check="-91" data-unit="" data-label="Int8 value of pixel 37" /> <span data-check="72" data-unit="" data-label="Int8 value of pixel 200" /> A frame takes 150 KB and the model input only 9 KB. Check: the model sees 12% of the pixels, so a person far from the camera may be only a few pixels tall. Place the camera so a person fills a large part of the picture. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: The feature maps that set the arena
+
+The first layer of a person CNN makes 8 maps of the same size as the input, and a pooling layer halves each side. The arena must hold the largest pair of tensors that exist at the same moment. You compare three inputs.
+
+**Given:**
+- Design A: 96 x 96 x 1 (this lesson); design B: 64 x 64 x 1; design C: 96 x 96 x 3 (colour)
+- First layer: 8 filters, output the same size as the input; pooling: halves each side
+- 1 byte per value (int8)
+- At the first layer the input and its 8 maps exist together; at the pooling layer the 8 maps and the pooled maps exist together
+
+**Find:** the peak bytes of each design and the share by which design B cuts the peak of design A.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Design A.** First layer: $9216 + 73\,728 = 82\,944$ bytes. Pooling: $73\,728 + 48 \times 48 \times 8 = 73\,728 + 18\,432 = 92\,160$ bytes. Peak: 92,160 bytes. ✅
+
+2. **Design B.** First layer: $4096 + 32\,768 = 36\,864$ bytes. Pooling: $32\,768 + 8192 = 40\,960$ bytes. Peak: 40,960 bytes. ✅
+
+3. **Design C.** First layer: $27\,648 + 73\,728 = 101\,376$ bytes. Pooling: 92,160 bytes. Peak: 101,376 bytes, now at the first layer. ✅
+
+4. **Cut.** $1 - 40\,960 / 92\,160 = 55.6\%$. ✅
+
+5. **Answer and check.** <span data-check="92160" data-unit="bytes" data-label="Peak, design A" /> <span data-check="40960" data-unit="bytes" data-label="Peak, design B" /> <span data-check="101376" data-unit="bytes" data-label="Peak, design C" /> <span data-check="55.6" data-unit="%" data-label="Peak cut by design B" /> The 64 by 64 input cuts the peak by 55.6%, to about 40 KB, which fits in internal SRAM and runs faster than PSRAM. Check: the cut equals the cut in pixels, because these first maps scale with the area of the image. Colour adds 9 KB to the peak and triples the input, for little gain in a person count. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: How many frames see a person at the gate?
+
+A person walks across the field of view of the gate camera. The firmware counts a person only after 3 frames in a row say "person", which removes most single wrong answers.
+
+**Given:**
+- Walking speed 1.4 m/s; width of the field of view at the gate 3.0 m
+- Capture 5 ms per frame
+- Inference: person CNN 200 ms; MobileNetV1 0.25 800 ms; person CNN with the arena in internal SRAM, 30% faster
+
+**Find:** the time a person is in view, and for each model the frames per second, the frames that see the person, and the time 3 frames take.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Time in view.** $3.0 / 1.4 = 2.14$ s. ✅
+
+2. **Person CNN.** $200 + 5 = 205$ ms per frame, 4.88 frames per second, $2.14 \times 4.88 = 10.5$ frames. Three frames take 0.615 s. ✅
+
+3. **MobileNetV1 0.25.** $800 + 5 = 805$ ms per frame, 1.24 frames per second, 2.66 frames. Three frames take 2.415 s, longer than the person is in view. ✅
+
+4. **Arena in SRAM.** $200 \times 0.7 + 5 = 145$ ms, 6.90 frames per second, 14.8 frames. ✅
+
+5. **Answer and check.** <span data-check="2.14" data-unit="s" data-label="Time in view" /> <span data-check="10.5" data-unit="" data-label="Frames, person CNN" /> <span data-check="2.66" data-unit="" data-label="Frames, MobileNetV1 0.25" /> <span data-check="14.8" data-unit="" data-label="Frames, arena in SRAM" /> The small person CNN sees a walker in about 10 frames and confirms in 0.6 s. The larger MobileNet sees only 2 or 3 frames and often cannot confirm at all. Check: for a moving target, frame rate matters more than a few points of accuracy. The count is a record, not a safety device; a person near a moving gate is protected by the gate's own sensors. ✅
+
+</Steps>
+
+</details>
+
 ## Course Wrap-Up and Next Steps
 
 <InArticleAd />
