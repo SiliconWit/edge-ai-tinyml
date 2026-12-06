@@ -799,6 +799,106 @@ If your initial accuracy is below 85%, try these steps in order:
 A model can be no better than its data. Record with the sensor mounted exactly as it will be in the field (the same bracket, the same axis, the same housing), and sample at least twice as fast as the fastest movement or tone you need to see. Cover the full range of normal conditions, such as cold starts, full load and idle, and label honestly, so the device recognises real use and not only your bench. The [anomaly node](/build/anomaly-node/) build shows how to collect normal data on the machine itself before the model judges it.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: windows cut from recordings, the confusion matrix of the test set, and a sample rate fast enough for the motion you want to see.
+
+### Problem 1: Planning the recordings for a pump
+
+An ESP32 with an MPU6050 is fixed to the housing of a borehole pump. You want a model with three classes: off, running and clogged intake. Each recording lasts 20 seconds, and the impulse cuts it into overlapping windows.
+
+**Given:**
+- Sample rate 100 Hz, 3 axes
+- Window size 1,000 ms, window increase 250 ms
+- Recording length 20 s
+- At least 3 minutes (180 s) of data per class
+
+**Find:** the windows per recording, the raw values per window, the recordings needed per class, and the training windows in total.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Windows per recording.** $\dfrac{20 - 1}{0.25} + 1 = 77$. ✅
+
+2. **Raw values per window.** $100 \times 1.0 \times 3 = 300$ values. ✅
+
+3. **Recordings per class.** $180 / 20 = 9$ recordings, which gives $9 \times 77 = 693$ windows per class. ✅
+
+4. **Total.** $3 \times 693 = 2079$ windows. ✅
+
+5. **Answer and check.** <span data-check="77" data-unit="" data-label="Windows per recording" /> <span data-check="300" data-unit="" data-label="Raw values per window" /> <span data-check="9" data-unit="" data-label="Recordings per class" /> <span data-check="2079" data-unit="" data-label="Training windows" /> Nine recordings per class give 2,079 windows. Check: neighbouring windows share 75% of their samples, so the 2,079 windows hold far less new information than their number suggests. More recordings, on more days and at more loads, help more than a smaller window increase. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Reading the confusion matrix of the pump model
+
+The test set holds 60 windows of each class, from recordings that training never saw. Rows are the true class, columns the model's answer.
+
+**Given:**
+
+| | Predicted off | Predicted running | Predicted clogged |
+|--|--|--|--|
+| **Actual off** | 58 | 2 | 0 |
+| **Actual running** | 3 | 49 | 8 |
+| **Actual clogged** | 1 | 6 | 53 |
+
+**Find:** the accuracy, and for the clogged class the recall (the share of clogged windows found) and the precision (the share of "clogged" answers that were right).
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Accuracy.** Correct answers lie on the diagonal: $\dfrac{58 + 49 + 53}{180} = \dfrac{160}{180} = 0.889$. ✅
+
+2. **Recall for clogged.** Row "Actual clogged": $53 / 60 = 0.883$. Seven clogged windows were missed, six of them called running. ✅
+
+3. **Precision for clogged.** Column "Predicted clogged": $0 + 8 + 53 = 61$ answers, of which 53 were right: $53 / 61 = 0.869$. ✅
+
+4. **Answer and check.** <span data-check="88.9" data-unit="%" data-label="Accuracy" /> <span data-check="88.3" data-unit="%" data-label="Recall, clogged" /> <span data-check="86.9" data-unit="%" data-label="Precision, clogged" /> The model is right on 88.9% of windows, finds 88.3% of clogged windows, and is right 86.9% of the time it says clogged. Check: the errors sit between running and clogged, so these two classes overlap. Record more clogged runs at several flow rates; do not only make the network larger. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: A sample rate for a cooling tower fan
+
+The motion classifier of this lesson samples at 50 Hz, which suits walking. You now want to use the same pipeline on the fan motor of a cooling tower, which turns at 1,470 rpm. Imbalance shows at the shaft frequency, misalignment at twice that, and looseness at three times.
+
+**Given:**
+- Shaft speed 1,470 rpm
+- Option 1: 50 Hz with a 128-point FFT
+- Option 2: 200 Hz with a 256-point FFT
+- A frequency f sampled at rate $f_s$ appears at $|f - f_s \cdot \text{round}(f / f_s)|$ unless a filter removes it first
+- Computing time per window from this lesson: DSP 12 ms, classification 3 ms, one window every 2 s
+
+**Find:** the three frequencies, where each one appears at each sample rate, the FFT bin width of each option, and the share of time the ESP32 spends computing.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Frequencies.** $1470 / 60 = 24.5$ Hz, then 49.0 Hz and 73.5 Hz. ✅
+
+2. **At 50 Hz.** The highest frequency it can show is 25 Hz. 24.5 Hz appears correctly, but 49.0 Hz appears at $|49 - 50| = 1.0$ Hz and 73.5 Hz at $|73.5 - 50| = 23.5$ Hz. ✅
+
+3. **At 200 Hz.** The limit is 100 Hz, so all three appear at their true frequencies. ✅
+
+4. **Bin width.** Option 1: $50 / 128 = 0.391$ Hz. Option 2: $200 / 256 = 0.781$ Hz, still fine enough to separate 24.5, 49.0 and 73.5 Hz. ✅
+
+5. **Computing time.** $(12 + 3) / 2000 = 0.75\%$ of the time. ✅
+
+6. **Answer and check.** <span data-check="24.5" data-unit="Hz" data-label="Shaft frequency" /> <span data-check="1.0" data-unit="Hz" data-label="Where 49 Hz appears at 50 Hz sampling" /> <span data-check="0.781" data-unit="Hz" data-label="Bin width at 200 Hz" /> <span data-check="0.75" data-unit="%" data-label="Share of time computing" /> At 50 Hz the misalignment line at 49 Hz would show as a false 1 Hz rhythm, so choose 200 Hz. Check: 200 Hz is more than twice 73.5 Hz, as the rule "sample at least twice as fast as the fastest motion" asks. The ESP32 computes for less than 1% of the time, so the faster rate costs little. Time per window will grow with the larger FFT; measure it again. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
