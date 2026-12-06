@@ -1440,6 +1440,106 @@ No one of the three designs is best everywhere. The table sets them side by side
 Every real monitor faces this question: what does the device decide on its own, and what does it send up? Detect at the edge and you send an event ("bearing anomaly at 14:02") with a few summary numbers instead of a continuous vibration stream, which saves bandwidth, battery and cloud cost while still feeding a record and alerts. Keep the raw data on the device's SD card for the rare deep look, and push the conclusions and the exceptions. Any broker you run works for this split; [siliconwit.io](https://siliconwit.io), our monitoring service, is built on it, and the [anomaly node](/build/anomaly-node/) build is a worked example.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the two thresholds that decide when to escalate, the data that each design sends, and an over-the-air model update that must fit its partition.
+
+### Problem 1: Two thresholds for a compressor
+
+An ESP32 on an air compressor at a bottling plant runs the edge autoencoder, about one window a second. The errors of a quiet baseline set the two thresholds of this lesson.
+
+**Given:**
+- Baseline errors: mean 0.031, standard deviation 0.006
+- `low_threshold = mu + 2.0 * sigma`, `high_threshold = mu + 4.0 * sigma`
+- Three windows with MSE 0.038, 0.049 and 0.061
+- Assume 5% of windows fall in the zone between the thresholds; each escalation sends 2,400 bytes of JSON
+- For a normal distribution, the share between 2 and 4 standard deviations is `norm.cdf(4) - norm.cdf(2)`
+
+**Find:** the two thresholds, the decision for each window, the share a normal distribution would put in the zone, and the escalations and bytes per day.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Thresholds.** Low: $0.031 + 2 \times 0.006 = 0.043$. High: $0.031 + 4 \times 0.006 = 0.055$. ✅
+
+2. **Decisions.** 0.038 is below 0.043: normal, decided on the device. 0.049 lies between: sent to the server. 0.061 is above 0.055: anomaly, decided on the device at once. ✅
+
+3. **Normal share.** $\Phi(4) - \Phi(2) = 0.0227$, so 2.27%. Real errors have a longer tail, which is why this lesson assumes 5%. ✅
+
+4. **Per day.** $0.05 \times 86\,400 = 4320$ escalations, and $4320 \times 2400 = 10.37$ MB. ✅
+
+5. **Answer and check.** <span data-check="0.043" data-unit="" data-label="Low threshold" /> <span data-check="0.055" data-unit="" data-label="High threshold" /> <span data-check="2.27" data-unit="%" data-label="Normal share in the zone" /> <span data-check="4320" data-unit="per day" data-label="Escalations" /> Only the window at 0.049 goes to the server; the device decides the other two by itself. Check: the clear anomaly at 0.061 never waits for the network. If the server does not answer, the device must still log the unsure window and decide by the single threshold. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: What 30 compressors send each month
+
+The plant has 30 compressors with the same monitor, on a cellular link. You compare the monthly data of three designs.
+
+**Given:**
+- Pure cloud: raw vibration, 1,200 bytes a second
+- Hybrid (this lesson): one MQTT message of 90 bytes for each clear window (95% of windows, one window a second), plus 2,400 bytes of JSON and a 120-byte MQTT message for each escalation (5%)
+- Pure edge: one status message of 80 bytes a minute
+- 30 days a month; 1 GB = $10^9$ bytes; assume a data price of USD 2.00 per GB
+
+**Find:** the data per motor per month and the monthly cost for the fleet in each design.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Pure cloud.** $1200 \times 86\,400 \times 30 = 3.110$ GB per motor. Fleet: $30 \times 3.110 = 93.31$ GB, USD 186.62 a month. ✅
+
+2. **Hybrid.** Per second: $0.95 \times 90 + 0.05 \times (2400 + 120) = 85.5 + 126.0 = 211.5$ bytes. Per motor: 0.548 GB a month. Fleet: 16.45 GB, USD 32.89 a month. ✅
+
+3. **Pure edge.** $80 \times 1440 \times 30 = 3.456$ MB per motor. Fleet: 0.104 GB, USD 0.21 a month. ✅
+
+4. **Where the hybrid bytes go.** The clear-window messages are 85.5 of the 211.5 bytes a second. Sent as one 80-byte summary a minute instead, the hybrid falls to 0.330 GB per motor and USD 19.80 a month for the fleet. ✅
+
+5. **Answer and check.** <span data-check="186.62" data-unit="USD" data-label="Monthly cost, pure cloud" /> <span data-check="32.89" data-unit="USD" data-label="Monthly cost, hybrid" /> <span data-check="0.21" data-unit="USD" data-label="Monthly cost, pure edge" /> <span data-check="19.80" data-unit="USD" data-label="Monthly cost, hybrid with summaries" /> The hybrid costs about one sixth of pure cloud, and pure edge almost nothing. Check: the hybrid buys a second opinion and a better model over time for its extra cost over pure edge; it is worth it only if those unsure windows really need a larger model. A message for every clear window is the first thing to cut. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: A wider model and its partition
+
+After retraining, the server offers a wider edge model. The ESP32 checks the model version every 30 minutes and downloads a new file only when the version is newer.
+
+**Given:**
+- Model partition: 0x10000 (65,536 bytes) at offset 0x1F0000; flash 4 MB (4,194,304 bytes)
+- Header: 16 bytes; current model 55,640 bytes; new model 71,912 bytes
+- Assume a download rate of 40 KB/s (40,960 bytes a second)
+- Each version check: 350 bytes for request and answer together; 30 days a month
+
+**Find:** the free space now, whether the new model fits, the free space in a partition of 0x20000, where that partition ends, the download time, and the bytes of version checks per month.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Free now.** $65\,536 - 55\,640 - 16 = 9880$ bytes. ✅
+
+2. **New model.** $71\,912 + 16 = 71\,928$ bytes, more than 65,536. It does not fit. ✅
+
+3. **Larger partition.** $131\,072 - 71\,912 - 16 = 59\,144$ bytes free. It ends at $0x1F0000 + 0x20000 = 0x210000$, which is 2,162,688 bytes, inside the 4,194,304 bytes of flash. ✅
+
+4. **Download.** $71\,912 / 40\,960 = 1.76$ s. ✅
+
+5. **Version checks.** $48 \times 30 \times 350 = 504\,000$ bytes a month, about 7 times the model file itself. ✅
+
+6. **Answer and check.** <span data-check="9880" data-unit="bytes" data-label="Free space now" /> <span data-check="59144" data-unit="bytes" data-label="Free space in 0x20000" /> <span data-check="1.76" data-unit="s" data-label="Download time" /> <span data-check="504000" data-unit="bytes" data-label="Version checks per month" /> The wider model needs the 0x20000 partition; a model update does not change the partition table, so plan the larger partition before the devices go to site. Check: the download takes under 2 s, but the version checks send more bytes each month than the model itself. Check less often, or let the server announce a new version over MQTT. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
