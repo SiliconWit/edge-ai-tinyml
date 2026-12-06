@@ -784,6 +784,100 @@ flowchart TD
 Quantization decides where the model can live. An int8 model of a few kilobytes fits a low-cost microcontroller, such as an ESP32-S3 or an STM32L4, placed beside the sensor and powered by a small battery, while the float32 model may need a larger board with mains power. With the model on the device, only the detection leaves it and the raw signal stays where it was measured, so a node on a remote pump can run for months. Measure the gain directly: log the inference time and the current per inference with an INA219 before and after quantizing. The [anomaly node](/build/anomaly-node/) build runs a small model of this kind on a real machine.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the scale of a weight tensor, the range that the representative dataset sets for an activation, and the speed gain of int8 arithmetic.
+
+### Problem 1: Quantizing one filter of a motor model
+
+A 1D CNN on an STM32 watches the vibration of a conveyor motor. One filter of its first layer has the six weights below. TFLite stores weights with a zero point of 0 and the levels -127 to 127.
+
+**Given:**
+- Weights: 0.412, -0.873, 0.051, 1.270, -0.336, 0.0047
+- Scale = largest absolute weight / 127
+- `int8_value = round(w / scale)`, rounding half away from zero
+
+**Find:** the scale, the six int8 values, the values they return as, and the largest rounding error.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Scale.** $1.270 / 127 = 0.0100$. ✅
+
+2. **Int8 values.** Divide by 0.0100: 41.2, -87.3, 5.1, 127.0, -33.6, 0.47. Rounded: 41, -87, 5, 127, -34, 0. ✅
+
+3. **Returned values.** Multiply by 0.0100: 0.41, -0.87, 0.05, 1.27, -0.34, 0.00. ✅
+
+4. **Errors.** -0.002, 0.003, -0.001, 0.000, -0.004 and -0.0047. The largest is 0.0047, under half a step (0.005). ✅
+
+5. **Answer and check.** <span data-check="0.0100" data-unit="" data-label="Scale" /> <span data-check="-87" data-unit="" data-label="Int8 value of -0.873" /> <span data-check="0.0047" data-unit="" data-label="Largest rounding error" /> The six weights take 6 bytes in place of 24, and no weight moves by more than 0.0047. Check: the smallest weight, 0.0047, becomes exactly 0. A weight much smaller than the step is lost, which is why a scale for each filter (per-channel) keeps more detail than one scale for the whole layer. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: A representative dataset without start-up surges
+
+A pump model takes motor current as one input. The representative dataset was taken during steady running, from 0 to 18 A. At start-up the motor draws 42 A for a moment, and the model should see that.
+
+**Given:**
+- Range from the representative dataset: 0 to 18 A
+- A wider range from recordings that include starts: 0 to 48 A
+- int8 levels -128 to 127; scale = (max - min) / 255; zero point = -128 - min / scale
+- Readings: 7.4 A (steady) and 42.0 A (start)
+
+**Find:** for each range, the scale, the value the model sees for each reading, and the largest rounding error.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Range 0 to 18 A.** Scale $18 / 255 = 0.0706$ A, zero point -128. 7.4 A: $7.4 / 0.0706 = 104.8$, rounds to 105, and $105 - 128 = -23$; it returns as 7.412 A. 42.0 A: $42.0 / 0.0706 = 595$, far above 127, so it is clipped and returns as 18.0 A. ✅
+
+2. **Range 0 to 48 A.** Scale $48 / 255 = 0.1882$ A, zero point -128. 7.4 A: $7.4 / 0.1882 = 39.3$, rounds to 39, giving -89; it returns as 7.341 A. 42.0 A: $42.0 / 0.1882 = 223.1$, giving 95; it returns as 41.98 A. ✅
+
+3. **Largest error.** Half a step: 0.035 A for the narrow range, 0.094 A for the wide range. ✅
+
+4. **Answer and check.** <span data-check="0.0706" data-unit="A" data-label="Scale, 0 to 18 A" /> <span data-check="18.0" data-unit="A" data-label="Start current seen, narrow range" /> <span data-check="0.1882" data-unit="A" data-label="Scale, 0 to 48 A" /> <span data-check="41.98" data-unit="A" data-label="Start current seen, wide range" /> With the narrow range the start surge of 42 A reaches the model as 18 A, so the model cannot tell a hard start from a normal one. The wide range keeps it, at the price of a step 2.7 times coarser. Check: an error under 0.1 A on a 7 A motor is small, while a clipped 24 A is not. This is the rule of this lesson: the representative dataset must hold the real extremes. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: The speed gain on a Cortex-M4
+
+The gesture CNN of this lesson starts with two convolution layers. You estimate the time of these two layers on an STM32F4 at 168 MHz before you build the firmware.
+
+**Given:**
+- Input: 50 time steps, 3 axes
+- Layer 1: 16 filters of width 5, no padding
+- Layer 2: 32 filters of width 3, no padding, on the 16 maps of layer 1
+- Assume 4 clock cycles per multiply-and-add in float32 and 1 cycle in int8 with CMSIS-NN
+
+**Find:** the output lengths, the multiply-and-adds of each layer, and the time of both layers in float32 and in int8.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Output lengths.** Layer 1: $50 - 5 + 1 = 46$. Layer 2: $46 - 3 + 1 = 44$. ✅
+
+2. **Multiply-and-adds.** Layer 1: $46 \times 16 \times 5 \times 3 = 11\,040$. Layer 2: $44 \times 32 \times 3 \times 16 = 67\,584$. Total: 78,624. ✅
+
+3. **Float32.** $78\,624 \times 4 / (168 \times 10^6) = 1.872$ ms. ✅
+
+4. **Int8.** $78\,624 \times 1 / (168 \times 10^6) = 0.468$ ms. ✅
+
+5. **Answer and check.** <span data-check="78624" data-unit="" data-label="Multiply-and-adds" /> <span data-check="1.872" data-unit="ms" data-label="Time in float32" /> <span data-check="0.468" data-unit="ms" data-label="Time in int8" /> The two layers take about 1.9 ms in float32 and 0.47 ms in int8, four times faster. Check: layer 2 does 86% of the work because it reads 16 maps, so the filters of the second layer are where to cut first. Both times are small against the 1,000 ms it takes to record the window. Measure on the board with `esp_timer_get_time()` or a timer, because flash waits and overhead add to these figures. ✅
+
+</Steps>
+
+</details>
+
 ## Exercises
 
 <InArticleAd />
