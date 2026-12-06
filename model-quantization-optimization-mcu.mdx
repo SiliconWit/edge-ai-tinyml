@@ -748,42 +748,6 @@ Unstructured pruning does not reduce inference time on TFLM, because the runtime
   </Card>
 </CardGrid>
 
-## Summary: Optimization Decision Tree
-
-<InArticleAd />
-
-
-```mermaid
-flowchart TD
-    A[Float32 model] --> B{Small enough?\nunder 50 KB, under 10 ms}
-    B -- Yes --> C[Apply PTQ and deploy]
-    B -- No --> D{PTQ accuracy OK?\nless than 2% drop}
-    D -- Yes --> C
-    D -- No --> E[Apply QAT\nfine-tune 20-30 epochs]
-    E --> F{Still too large\nfor flash?}
-    F -- Yes --> G[Reduce architecture\nfewer layers/filters, retrain]
-    G --> B
-    F -- No --> H{Need OTA\ncompression?}
-    H -- Yes --> I[Prune before quantize\nthen gzip/zstd]
-    H -- No --> J[Deploy]
-```
-
-<Steps>
-1. **Is the float32 model already small enough?** (Under 50 KB, inference under 10 ms.) If yes, apply PTQ and deploy. You are done.
-
-2. **Does PTQ accuracy meet requirements?** Run PTQ and check. If accuracy drops less than 2%, use PTQ.
-
-3. **Is the accuracy drop too large with PTQ?** Apply QAT. Fine-tune for 20 to 30 epochs with a low learning rate.
-
-4. **Is the model still too large for flash?** Reduce the architecture (fewer layers, fewer filters). Retrain from scratch.
-
-5. **Need further compression for storage (OTA updates)?** Apply pruning before quantization, then compress the .tflite with gzip/zstd.
-</Steps>
-
-:::tip[Instrument it]
-Quantization decides where the model can live. An int8 model of a few kilobytes fits a low-cost microcontroller, such as an ESP32-S3 or an STM32L4, placed beside the sensor and powered by a small battery, while the float32 model may need a larger board with mains power. With the model on the device, only the detection leaves it and the raw signal stays where it was measured, so a node on a remote pump can run for months. Measure the gain directly: log the inference time and the current per inference with an INA219 before and after quantizing. The [anomaly node](/build/anomaly-node/) build runs a small model of this kind on a real machine.
-:::
-
 ## Practice problems
 
 Each problem uses the ideas of this lesson on a real machine: the scale of a weight tensor, the range that the representative dataset sets for an activation, and the speed gain of int8 arithmetic.
@@ -877,6 +841,42 @@ The gesture CNN of this lesson starts with two convolution layers. You estimate 
 </Steps>
 
 </details>
+
+## Summary: Optimization Decision Tree
+
+<InArticleAd />
+
+
+```mermaid
+flowchart TD
+    A[Float32 model] --> B{Small enough?\nunder 50 KB, under 10 ms}
+    B -- Yes --> C[Apply PTQ and deploy]
+    B -- No --> D{PTQ accuracy OK?\nless than 2% drop}
+    D -- Yes --> C
+    D -- No --> E[Apply QAT\nfine-tune 20-30 epochs]
+    E --> F{Still too large\nfor flash?}
+    F -- Yes --> G[Reduce architecture\nfewer layers/filters, retrain]
+    G --> B
+    F -- No --> H{Need OTA\ncompression?}
+    H -- Yes --> I[Prune before quantize\nthen gzip/zstd]
+    H -- No --> J[Deploy]
+```
+
+<Steps>
+1. **Is the float32 model already small enough?** (Under 50 KB, inference under 10 ms.) If yes, apply PTQ and deploy. You are done.
+
+2. **Does PTQ accuracy meet requirements?** Run PTQ and check. If accuracy drops less than 2%, use PTQ.
+
+3. **Is the accuracy drop too large with PTQ?** Apply QAT. Fine-tune for 20 to 30 epochs with a low learning rate.
+
+4. **Is the model still too large for flash?** Reduce the architecture (fewer layers, fewer filters). Retrain from scratch.
+
+5. **Need further compression for storage (OTA updates)?** Apply pruning before quantization, then compress the .tflite with gzip/zstd.
+</Steps>
+
+:::tip[Instrument it]
+Quantization decides where the model can live. An int8 model of a few kilobytes fits a low-cost microcontroller, such as an ESP32-S3 or an STM32L4, placed beside the sensor and powered by a small battery, while the float32 model may need a larger board with mains power. With the model on the device, only the detection leaves it and the raw signal stays where it was measured, so a node on a remote pump can run for months. Measure the gain directly: log the inference time and the current per inference with an INA219 before and after quantizing. The [anomaly node](/build/anomaly-node/) build runs a small model of this kind on a real machine.
+:::
 
 ## Exercises
 
