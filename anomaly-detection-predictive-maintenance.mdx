@@ -24,6 +24,7 @@ import { Card, CardGrid, Badge, Steps, LinkButton, FileTree } from '@astrojs/sta
 
 
 import EdgeAiTinymlComments from '../../../../components/edge-ai-tinyml/EdgeAiTinymlComments.astro';
+import LessonAudio from '../../../../components/LessonAudio.astro';
 
 
 A bearing rarely fails without warning. For days or weeks it shakes differently, and nobody notices until the motor stops and the line stops with it. You cannot teach a model every fault in advance: faults are rare, each is different, and causing them on purpose is costly or dangerous. Anomaly detection asks an easier question. A model (a rule with adjustable numbers, fitted on a computer and run on the chip) is fitted only to the healthy machine, so it learns what normal looks like and flags what is far from it. This lesson builds that detector: a vibration sensor on a motor, a model fitted to healthy data, and an ESP32 that checks the vibration about twice a second. #AnomalyDetection #PredictiveMaintenance #TinyML
@@ -47,6 +48,8 @@ A bearing rarely fails without warning. For days or weeks it shakes differently,
   └──────────────────────────┘
   Far from normal = flag
 ```
+
+<LessonAudio src="/media/lesson-audio/edge-ai-tinyml/anomaly-detection-predictive-maintenance-2789b831.mp3" minutes={4} />
 
 ## What We Are Building
 
