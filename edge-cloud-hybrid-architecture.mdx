@@ -1355,7 +1355,7 @@ void publish_ota_event(uint32_t old_version, uint32_t new_version,
 }
 ```
 
-If you completed the [IoT Systems course](/education/iot-systems/), you can point Grafana at these MQTT topics (via an InfluxDB or TimescaleDB bridge) to visualize inference rates, escalation frequency, model version transitions, and device health over time. To send the same results to SiliconWit.io, the device publishes to its MQTT broker over TLS with its own device token, on the topic `d/<device id>/t` (mqtt.siliconwit.io lists the endpoints); the topic tree of this lesson is for your own broker.
+If you completed the [IoT Systems course](/education/iot-systems/), you can point Grafana at these MQTT topics (via an InfluxDB or TimescaleDB bridge) to visualize inference rates, escalation frequency, model version transitions, and device health over time. To send the same results to SiliconWit.io, the device publishes to its MQTT broker over TLS with its own device token, on the topic `d/<device id>/t` ([docs.siliconwit.io](https://docs.siliconwit.io/devices/edge-ai-results/) shows how labels and lists of detections are sent and alerted on); the topic tree of this lesson is for your own broker.
 
 ## Federated Learning Concepts
 
