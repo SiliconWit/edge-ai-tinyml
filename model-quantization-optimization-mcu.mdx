@@ -25,11 +25,9 @@ import { Card, CardGrid, Badge, Steps, LinkButton, FileTree } from '@astrojs/sta
 
 import EdgeAiTinymlComments from '../../../../components/edge-ai-tinyml/EdgeAiTinymlComments.astro';
 
-import PodcastEmbed from '../../../../components/PodcastEmbed.astro';
 
 A model that classifies well on your laptop can be four times too large for the flash of a microcontroller and several times too slow on it. The cause is the way its numbers are stored: 32-bit floating-point values, 4 bytes each. Quantization stores every weight, and every result between layers, as an 8-bit integer. The model shrinks and runs faster, and it loses a little accuracy because every number is rounded. This lesson shows how the rounding works and what it costs. You quantize a gesture classifier in two ways, after training (post-training quantization, PTQ) and during training (quantization-aware training, QAT), run each version on an ESP32, and compare size, speed and accuracy. #Quantization #TinyML #ModelOptimization
 
-<PodcastEmbed src="https://open.spotify.com/episode/0helatWKSTmQkwtEmUGfcl?si=zONVcLp-Siaa8F09Ek9UmA" />
 
 ## Why Quantization Matters
 

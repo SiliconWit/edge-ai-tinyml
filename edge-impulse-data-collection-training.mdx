@@ -25,11 +25,9 @@ import { Card, CardGrid, Badge, Steps, LinkButton, FileTree } from '@astrojs/sta
 
 import EdgeAiTinymlComments from '../../../../components/edge-ai-tinyml/EdgeAiTinymlComments.astro';
 
-import PodcastEmbed from '../../../../components/PodcastEmbed.astro';
 
 A model for real sensor data usually fails for ordinary reasons: too few recordings, wrong labels, a sensor mounted differently each day. Doing every step by hand is slow, and each step can go wrong. Edge Impulse is a cloud service that manages the steps. It stores and labels your recordings, reduces each one to features (a few numbers that describe it), trains a model on the features, and gives you a C++ library for your firmware. In this lesson you record motion with an MPU6050 accelerometer on an ESP32 and train a classifier, a model that chooses one label from a fixed list. It tells idle, walking and running apart, and it runs on the ESP32. #EdgeImpulse #TinyML #MotionClassifier
 
-<PodcastEmbed src="https://open.spotify.com/episode/1r0qx9g7bvBWfXmURITiOV?si=rM2ylHnwT6G_DmLP2R7tiQ" />
 
 ```text
   ESP32 + MPU6050 ──CSV files──► Edge Impulse Studio
